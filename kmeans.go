@@ -58,15 +58,19 @@ func (m Kmeans) Partition(dataset clusters.Observations, k int) (clusters.Cluste
 	}
 
 	points := make([]int, len(dataset))
+	sizes := make([]int, len(cc))
 	changes := 1
 
 	for i := 0; changes > 0; i++ {
 		changes = 0
 		cc.Reset()
+		for ci := range sizes {
+			sizes[ci] = 0
+		}
 
 		for p, point := range dataset {
 			ci := cc.Nearest(point)
-			cc[ci].Append(point)
+			sizes[ci]++
 			if points[p] != ci {
 				points[p] = ci
 				changes++
@@ -74,7 +78,7 @@ func (m Kmeans) Partition(dataset clusters.Observations, k int) (clusters.Cluste
 		}
 
 		for ci := 0; ci < len(cc); ci++ {
-			if len(cc[ci].Observations) == 0 {
+			if sizes[ci] == 0 {
 				// During the iterations, if any of the cluster centers has no
 				// data points associated with it, assign a random data point
 				// to it.
@@ -84,17 +88,24 @@ func (m Kmeans) Partition(dataset clusters.Observations, k int) (clusters.Cluste
 					// find a cluster with at least two data points, otherwise
 					// we're just emptying one cluster to fill another
 					ri = rand.Intn(len(dataset)) //nolint:gosec // rand.Intn is good enough for this
-					if len(cc[points[ri]].Observations) > 1 {
+					if sizes[points[ri]] > 1 {
 						break
 					}
 				}
-				cc[ci].Append(dataset[ri])
+				sizes[points[ri]]--
+				sizes[ci]++
 				points[ri] = ci
 
 				// Ensure that we always see at least one more iteration after
 				// randomly assigning a data point to a cluster
 				changes = len(dataset)
 			}
+		}
+
+		// Populate clusters only after empty clusters have been filled, so
+		// a reassigned point cannot also remain in its original cluster.
+		for p, ci := range points {
+			cc[ci].Append(dataset[p])
 		}
 
 		if changes > 0 {

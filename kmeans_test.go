@@ -72,6 +72,38 @@ func TestDimensions(t *testing.T) {
 	}
 }
 
+func TestPartitionIdenticalPoints(t *testing.T) {
+	// Keep distinct identities so we can detect both lost and duplicated
+	// observations even though their coordinates are equal.
+	points := make(clusters.Observations, 10)
+	for i := range points {
+		points[i] = &clusters.Coordinates{5}
+	}
+	for _, k := range []int{4, len(points)} {
+		cc, err := New().Partition(points, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cc) != k {
+			t.Fatalf("expected %d clusters, got %d", k, len(cc))
+		}
+		seen := make(map[clusters.Observation]int)
+		for i, c := range cc {
+			if len(c.Observations) == 0 {
+				t.Fatalf("cluster %d of %d is empty", i, k)
+			}
+			for _, point := range c.Observations {
+				seen[point]++
+			}
+		}
+		for i, point := range points {
+			if seen[point] != 1 {
+				t.Errorf("k=%d: point %d occurs %d times, want 1", k, i, seen[point])
+			}
+		}
+	}
+}
+
 func benchmarkPartition(size, partitions int, b *testing.B) {
 	rand.Seed(randomSeed)
 	var d clusters.Observations
